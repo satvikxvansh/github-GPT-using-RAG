@@ -16,12 +16,8 @@ def setup_logging(level: str = "INFO") -> None:
         ],
     )
 
-    # Quiet down noisy third-party libraries — we don't need their debug-level
-    # chatter cluttering our logs (this matters a lot once chromadb / langchain
-    # are in the mix, they log aggressively at INFO level)
+    # Quiet down noisy third-party libraries so their INFO logs don't clutter ours
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    logging.getLogger("chromadb").setLevel(logging.WARNING)
-    logging.getLogger("sentence_transformers").setLevel(logging.WARNING)
 
 
 def get_logger(name: str) -> logging.Logger:

@@ -313,7 +313,7 @@ export default function Sidebar(p: Props) {
           icon={p.dark ? <Moon size={9} strokeWidth={2.6} /> : <Sun size={9} strokeWidth={2.6} />}
         />
         {!collapsed && (
-          <a href="https://github.com/Aditya09Goyal/github-GPT-using-RAG" target="_blank" rel="noreferrer" className="btn-ghost ml-auto px-1.5 py-1">
+          <a href="https://github.com/satvikxvansh/github-GPT-using-RAG" target="_blank" rel="noreferrer" className="btn-ghost ml-auto px-1.5 py-1">
             <Github size={14} /> Source
           </a>
         )}

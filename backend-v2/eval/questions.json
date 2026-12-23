@@ -3,8 +3,8 @@
   "description": "Curated retrieval + answer evaluation set. expected_files = files that contain the answer (a hit on ANY of them counts for Hit@k / MRR). reference_answer is what the LLM judge compares against. Tags: identifier = question names an exact code identifier (hybrid search target), concept = natural-language question, multi_file = answer spans several files.",
   "repos": [
     {
-      "repo_url": "https://github.com/Aditya09Goyal/github-GPT-using-RAG",
-      "collection_name": "aditya09goyal-github-gpt-using-rag",
+      "repo_url": "https://github.com/satvikxvansh/github-GPT-using-RAG",
+      "collection_name": "satvikvansh-github-gpt-using-rag",
       "notes": "Ground truth written against the main branch. Index the repo in the app (or re-index after merging line-number support) before running the eval.",
       "questions": [
         {
