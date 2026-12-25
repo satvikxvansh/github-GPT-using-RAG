@@ -1,0 +1,3 @@
+run_id,timestamp,label,mode,k,collection,questions,hit_at_k,mrr,file_recall,judge_mean,judge_correct_rate,judged,errors,avg_retrieve_ms,avg_answer_ms,judge_model,answer_model
+20261224-193123,2026-12-24T19:31:23+00:00,,vector,8,prakhar2025-gatehouse-17302e22,47,0.8085,0.5153,0.7482,,,0,0,604.5532,,,
+20261224-193123,2026-12-24T19:31:23+00:00,,hybrid,8,prakhar2025-gatehouse-17302e22,47,0.9574,0.6556,0.8723,,,0,0,586.3617,,,

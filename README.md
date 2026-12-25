@@ -51,8 +51,8 @@
 </tr>
 <tr>
 <td align="center"><img src="https://img.shields.io/badge/46-automated_tests-1D9E75?style=for-the-badge" alt="46 tests"/></td>
-<td align="center"><img src="https://img.shields.io/badge/28-eval_questions-1D9E75?style=for-the-badge" alt="28 eval questions"/></td>
-<td align="center"><img src="https://img.shields.io/badge/5%2F5-identifier_queries_rank_1-1D9E75?style=for-the-badge" alt="5 of 5 identifier queries rank 1"/></td>
+<td align="center"><img src="https://img.shields.io/badge/47-eval_questions-1D9E75?style=for-the-badge" alt="47 eval questions"/></td>
+<td align="center"><img src="https://img.shields.io/badge/95.7%25-retrieval_Hit@8-1D9E75?style=for-the-badge" alt="95.7% retrieval Hit@8"/></td>
 </tr>
 </table>
 
@@ -100,6 +100,7 @@ flowchart LR
 
 | Area | Before | After |
 | :-- | :-- | :-- |
+| Finding the right file ([47-question benchmark](#evaluation)) | vector only: Hit@8 **80.9 %**, MRR **0.52** | hybrid: Hit@8 **95.7 %**, MRR **0.66** |
 | Exact identifier lookup | vector similarity only | **5 / 5** identifier questions (`useAuth`, `PORT`, `MAX_FILE_BYTES`, `RouteOptimizer`, "route optimizer") rank the right file **#1** in integration tests |
 | Sources shown | always the top **8** retrieved | **only the chunks the answer cited** (fallback to all if the model cites none) |
 | Off-topic question | **8** random chunks sent to the LLM | **0** chunks — the model says it isn't in the repo |
@@ -211,6 +212,7 @@ Each decision below is written as **context → decision → trade-off**. Click 
 - **Context:** embeddings understand *"how does login work?"* but blur exact names like `useAuth`; keyword search is the opposite.
 - **Decision:** run Postgres full-text search and pgvector cosine search in **one SQL query** (40 candidates each) and merge with RRF: `score = Σ 1 / (60 + rank)`. The tsvector splits `camelCase`, `snake_case`, dotted names and paths so identifiers match.
 - **Why RRF:** it only uses ranks, so cosine distance and `ts_rank` (completely different scales) never have to be calibrated against each other. `k = 60` is the constant from the original RRF paper.
+- **Measured:** on the [47-question benchmark](#evaluation), questions with no expected file in the top 8 dropped from **9 to 2**, with no new misses.
 - **Trade-off:** `ts_rank` is not true BM25 (no inverse-document-frequency), and two lists cost a slightly heavier query. Falls back to vector-only if no keywords remain or the hybrid query fails.
 </details>
 
@@ -383,12 +385,47 @@ TEST_DATABASE_URL=postgresql://... python -m pytest -q tests  # + 7 Postgres/pgv
 
 Covered: line-range mapping, citation numbering and filtering, the keyword-query builder, hybrid search + RRF scoring, identifier ranking, the relevance gate and the evaluation script.
 
-**Retrieval evaluation** — `eval/questions.json` holds **28** hand-written questions about this repository with the files that contain each answer and a reference answer. `scripts/eval.py` runs them through the real pipeline and reports **Hit@k**, **MRR** and **file recall** (plus an optional LLM judge):
+<a id="evaluation"></a>
+
+### Retrieval evaluation
+
+`eval/questions.json` holds **47** questions about an external repository, [Gatehouse](https://github.com/Prakhar2025/gatehouse), with the files that contain each answer and a reference answer. `scripts/eval.py` runs them through the real pipeline and reports **Hit@k**, **MRR** and **file recall** (plus an optional LLM judge).
+
+**Vector-only vs hybrid** — same index and embedding model, top 8 chunks, run on 2026-12-24:
+
+| Metric | Vector only | Hybrid (RRF) |
+| :-- | --: | --: |
+| **Hit@8** — an expected file is in the top 8 | 80.9 % (38/47) | **95.7 %** (45/47) |
+| **MRR@8** — how high the first expected file ranks | 0.515 | **0.656** |
+| **File recall@8** — share of all expected files found | 74.8 % | **87.2 %** |
+| Expected file ranked **#1** | 16/47 | **23/47** |
+| Median retrieval time | 636 ms | 576 ms |
+
+<details>
+<summary><b>Results by question type</b></summary>
+
+| Type | Questions | Hit@8 (vector → hybrid) | MRR@8 (vector → hybrid) |
+| :-- | --: | :-- | :-- |
+| Exact identifier | 8 | 100 % → 100 % | 0.79 → **1.00** |
+| Literal lookup | 6 | 67 % → **100 %** | 0.39 → **0.65** |
+| Paraphrase | 8 | 63 % → **88 %** | 0.32 → **0.50** |
+| Multi-file | 10 | 90 % → **100 %** | 0.62 → **0.71** |
+| Mixed | 5 | 100 % → 100 % | 0.67 → **0.80** |
+| Conceptual | 10 | 70 % → **90 %** | 0.35 → **0.38** |
+
+The groups are small, so one question moves Hit@8 by 10–20 points.
+</details>
+
+**How to read this:** the run measures *retrieval*, not answer correctness (the LLM judge was off), and a hit means the right **file** was found, not the exact lines. Conceptual questions remain the weak spot: the file is usually found but ranks low, often below documentation. Hybrid ranked the first expected file higher on 26 questions and lower on 6.
+
+Index the Gatehouse repo in the app first, then run from `backend-v2`:
 
 ```bash
 python scripts/eval.py --mode both --retrieval-only        # vector vs hybrid, no LLM calls
 python scripts/eval.py --mode hybrid --limit 10 --sleep 2  # + answers judged by an LLM
 ```
+
+Per-question results and run summaries are written to `backend-v2/eval/results/`.
 
 ---
 
@@ -514,7 +551,8 @@ github-GPT-using-RAG/
 │   │       ├── rag_chain.py       # condense → retrieve → numbered prompt → Groq → cited sources
 │   │       ├── jobs.py            # in-memory job registry
 │   │       └── user_repos.py      # per-user repo list + indexed commit
-│   ├── eval/questions.json        # 28 evaluation questions
+│   ├── eval/questions.json        # 47 evaluation questions
+│   ├── eval/results/              # benchmark results (CSV)
 │   ├── scripts/eval.py            # Hit@k / MRR / file recall
 │   ├── tests/                     # 46 pytest tests
 │   └── Dockerfile
@@ -537,7 +575,8 @@ github-GPT-using-RAG/
 - Citations rely on the model emitting `[n]` markers; the 0.8 relevance cut-off isn't tuned on the eval set yet.
 - MiniLM is a general-purpose English model with a short input window, not a code model.
 - Repository text goes into the prompt, so a repo can try to steer answers (prompt injection) — limited impact because the pipeline is read-only with no tools.
-- The evaluation set is small (28 questions, one repository).
+- The evaluation set is small (47 questions, one repository), has no unanswerable questions, and answer quality hasn't been benchmarked yet.
+- Documentation chunks can outrank the source code that implements the behaviour, mostly on conceptual questions.
 
 ## 🗺️ Roadmap
 

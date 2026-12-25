@@ -1,207 +1,576 @@
 {
   "version": 1,
-  "description": "Curated retrieval + answer evaluation set. expected_files = files that contain the answer (a hit on ANY of them counts for Hit@k / MRR). reference_answer is what the LLM judge compares against. Tags: identifier = question names an exact code identifier (hybrid search target), concept = natural-language question, multi_file = answer spans several files.",
+  "description": "Controlled retrieval benchmark for comparing vector search with hybrid search over Gatehouse. Each question has the same ground-truth expected_files and reference_answer for both retrievers. Tags identify query difficulty: exact_identifier (symbol/name lookup), literal_lookup (configuration or exact value), conceptual (natural-language mechanism), paraphrase (semantic query with different wording), multi_file (cross-file evidence), mixed (lexical identifier plus semantic intent), and unanswerable (no supporting repository source). For retrieval metrics, expected_files lists relevant source files; an empty list denotes an intentionally unanswerable query.",
   "repos": [
     {
-      "repo_url": "https://github.com/satvikxvansh/github-GPT-using-RAG",
-      "collection_name": "satvikvansh-github-gpt-using-rag",
-      "notes": "Ground truth written against the main branch. Index the repo in the app (or re-index after merging line-number support) before running the eval.",
+      "repo_url": "https://github.com/Prakhar2025/gatehouse",
+      "collection_name": "prakhar2025-gatehouse-17302e22",
+      "notes": "Questions are grounded in the Gatehouse main-branch source files inspected for this benchmark. Run the identical question set against vector and hybrid retrieval with the same indexed chunks, embedding model, LLM, prompt, and top-k/context budget; only the retrieval strategy should differ. The collection_name is a placeholder and should be replaced with the actual collection name used by the index.",
       "questions": [
         {
-          "id": "ghgpt-01",
-          "question": "How are repository files split into chunks, and what chunk size and overlap are used?",
-          "expected_files": ["backend-v2/app/services/chunker.py", "backend-v2/app/core/config.py"],
-          "reference_answer": "chunk_files reads each file and splits it with LangChain's RecursiveCharacterTextSplitter, using a language-aware splitter (RecursiveCharacterTextSplitter.from_language) chosen by file extension via LANGUAGE_BY_EXT, or a plain recursive splitter otherwise. Defaults are chunk_size=1000 and chunk_overlap=200 characters (settings in config.py). Each chunk text is prefixed with a 'File: <relative path>' line.",
-          "tags": ["concept", "multi_file"]
+          "id": "gatehouse-01",
+          "question": "In `fencing.py`, what does `fence()` return and what fields does `FencedContent` contain?",
+          "expected_files": [
+            "src/gatehouse/fencing.py"
+          ],
+          "reference_answer": "fence normalizes the raw text, annotates instruction-shaped spans as quoted evidence, wraps the content in <untrusted_signal> tags with the signal ID, and appends a unique per-case audit canary. It returns FencedContent containing the wrapped prompt text, canary, and flagged-span count.",
+          "tags": [
+            "exact_identifier",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-02",
-          "question": "Which embedding model is used and how is it loaded?",
-          "expected_files": ["backend-v2/app/services/embeddings.py", "backend-v2/app/core/config.py"],
-          "reference_answer": "sentence-transformers/all-MiniLM-L6-v2 (384-dim), run through fastembed on ONNX Runtime instead of PyTorch to save RAM, wrapped in a LangChain-compatible FastEmbedEmbeddings class with threads=1. get_embedding_model() keeps a module-level singleton; main.py loads it at startup so the first question isn't slow.",
-          "tags": ["concept", "multi_file"]
+          "id": "gatehouse-02",
+          "question": "What does `normalize()` do to input text?",
+          "expected_files": [
+            "src/gatehouse/fencing.py"
+          ],
+          "reference_answer": "normalize applies Unicode NFKC normalization, removes configured zero-width characters, strips control characters matched by _CONTROL, and returns the cleaned text. It does not itself add the untrusted-signal wrapper; fence does that afterward.",
+          "tags": [
+            "exact_identifier",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-03",
-          "question": "What is MAX_FILE_BYTES and what is it used for?",
-          "expected_files": ["backend-v2/app/services/github_loader.py"],
-          "reference_answer": "MAX_FILE_BYTES = 200_000 (about 200 KB) in github_loader.py. collect_files skips any file larger than that (e.g. minified bundles or data dumps) so they are not indexed.",
-          "tags": ["identifier"]
+          "id": "gatehouse-03",
+          "question": "Which expressions are matched by `_INSTRUCTION_PATTERNS`?",
+          "expected_files": [
+            "src/gatehouse/fencing.py"
+          ],
+          "reference_answer": "The patterns match attempts to ignore previous/prior/above instructions, references to the system prompt, 'you are now', 'new instruction(s)', 'disregard', and opening or closing untrusted_signal tags. annotate_instructions wraps each match in [QUOTED_EVIDENCE] markers rather than deleting it.",
+          "tags": [
+            "exact_identifier",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-04",
-          "question": "Which folders are skipped when collecting files to index?",
-          "expected_files": ["backend-v2/app/services/github_loader.py"],
-          "reference_answer": "IGNORED_DIRS: .git, node_modules, venv, __pycache__, dist, build, .next, .venv, .cache, .vite, vendor, target, coverage, .idea, .vscode, site-packages. Lockfiles in IGNORED_FILES and *.min.js / *.min.css / *.map files are skipped too.",
-          "tags": ["concept"]
+          "id": "gatehouse-04",
+          "question": "Name the four `TOOL_*` constants defined in `investigator.py`.",
+          "expected_files": [
+            "src/gatehouse/agents/investigator.py"
+          ],
+          "reference_answer": "The constants are TOOL_LINK_REPUTATION='check_link_reputation', TOOL_BRAND_CLAIM='adjudicate_brand_claim', TOOL_PAYMENT_HANDLES='check_payment_handles', and TOOL_PRIOR_EVENTS='correlate_prior_events'. MAX_TOOL_ITERATIONS is 6.",
+          "tags": [
+            "exact_identifier",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-05",
-          "question": "How does needs_rewrite decide whether a follow-up question must be rewritten?",
-          "expected_files": ["backend-v2/app/services/rag_chain.py"],
-          "reference_answer": "needs_rewrite first removes phrases like 'this project/repo/codebase/app' (the _THIS_REPO regex), then returns True if the question has 3 or fewer words or contains a word that refers back to the conversation (the _REFERS_BACK regex: it, this, that, they, them, previous, same, more, ...). Only then is the question condensed with an LLM call.",
-          "tags": ["identifier"]
+          "id": "gatehouse-05",
+          "question": "What tuple key does `_dedupe()` use to identify duplicate findings?",
+          "expected_files": [
+            "src/gatehouse/agents/investigator.py"
+          ],
+          "reference_answer": "_dedupe uses the tuple (finding.subject, finding.check_type, finding.evidence_ref) as its identity key. It preserves the first occurrence and returns the unique findings as a tuple.",
+          "tags": [
+            "exact_identifier",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-06",
-          "question": "What happens in condense_question if the small condense model fails?",
-          "expected_files": ["backend-v2/app/services/rag_chain.py"],
-          "reference_answer": "It logs a warning, sets the module flag _condense_broken = True so the small model isn't tried again, and retries the rewrite with the main LLM (get_llm). If that also fails it logs the exception and returns the original question unchanged.",
-          "tags": ["identifier"]
+          "id": "gatehouse-06",
+          "question": "How is `hash_identifier()` computed?",
+          "expected_files": [
+            "src/gatehouse/graph/hashing.py"
+          ],
+          "reference_answer": "hash_identifier encodes the salt as the HMAC key and hashes the string '<KIND>:<normalized value>' with HMAC-SHA256. It uppercases the kind, strips and lowercases the raw value, and truncates the hexadecimal digest to _HASH_LEN, which is 32 characters.",
+          "tags": [
+            "exact_identifier",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-07",
-          "question": "Which LLM generates the answers, and with what temperature and reasoning effort?",
-          "expected_files": ["backend-v2/app/services/rag_chain.py", "backend-v2/app/core/config.py"],
-          "reference_answer": "Groq's openai/gpt-oss-120b via langchain_groq ChatGroq, temperature 0.2, with reasoning_effort='low' (only passed for gpt-oss models). Follow-up rewriting uses the smaller openai/gpt-oss-20b at temperature 0.",
-          "tags": ["concept", "multi_file"]
+          "id": "gatehouse-07",
+          "question": "What is the default `hop_decay` value in `InMemoryGraphStore`?",
+          "expected_files": [
+            "src/gatehouse/graph/store.py"
+          ],
+          "reference_answer": "The default hop_decay is 0.6. The graph module documents taint propagation as decaying by 0.6 per hop.",
+          "tags": [
+            "exact_identifier",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-08",
-          "question": "How does indexing avoid leaving a half-indexed repository behind if it crashes?",
-          "expected_files": ["backend-v2/app/api/routes_repo.py", "backend-v2/app/services/vectorstore.py"],
-          "reference_answer": "_run_index writes all vectors into a temporary '<name>__tmp' collection and only calls rename_collection(tmp, name) once everything succeeded; rename_collection deletes any older copy and renames in one transaction. On any failure the tmp collection is deleted, and leftovers from a previous crashed run are deleted before starting.",
-          "tags": ["concept", "multi_file"]
+          "id": "gatehouse-08",
+          "question": "What is the `env_prefix` configured for Gatehouse settings?",
+          "expected_files": [
+            "src/gatehouse/config.py"
+          ],
+          "reference_answer": "SettingsConfigDict configures env_prefix='GATEHOUSE_', so environment variables for settings use the GATEHOUSE_ prefix.",
+          "tags": [
+            "exact_identifier",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-09",
-          "question": "When is a repository rejected with RepoTooLarge?",
-          "expected_files": ["backend-v2/app/api/routes_repo.py", "backend-v2/app/core/config.py"],
-          "reference_answer": "Before cloning, if the GitHub API reports a size above max_repo_mb (150 MB); after scanning, if there are no indexable files or more than max_files (1500); and after chunking, if there are more than max_chunks (8000) chunks.",
-          "tags": ["identifier", "multi_file"]
+          "id": "gatehouse-09",
+          "question": "Which setting provides the confidence threshold for `SILENT_KILL`?",
+          "expected_files": [
+            "src/gatehouse/config.py",
+            "src/gatehouse/agents/guardian.py"
+          ],
+          "reference_answer": "`silent_kill_floor` is the Settings field used by compute_silence_band. Its default is 0.95 and it is constrained to the inclusive range 0 to 1.",
+          "tags": [
+            "literal_lookup",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-10",
-          "question": "How does the GitHub OAuth login flow work on the backend?",
-          "expected_files": ["backend-v2/app/api/routes_auth.py", "backend-v2/app/core/auth.py"],
-          "reference_answer": "GET /auth/github/login redirects to GitHub's authorize URL with client_id, redirect_uri, scope=read:user and a signed 10-minute state JWT (CSRF protection). GET /auth/github/callback verifies the state, exchanges the code for a GitHub access token with httpx, reads /user, then discards the GitHub token and redirects to the frontend with the app's own JWT (create_token) in the URL #hash.",
-          "tags": ["concept", "multi_file"]
+          "id": "gatehouse-10",
+          "question": "What numeric score thresholds map model output into triage bands?",
+          "expected_files": [
+            "src/gatehouse/agents/triage.py"
+          ],
+          "reference_answer": "_policy_map maps likelihood >=0.85 to DECISION, >=0.55 to SCREEN, >=0.25 to INFO, and lower values to NOISE. The final class is the more severe of this model band and the deterministic rule band.",
+          "tags": [
+            "literal_lookup",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-11",
-          "question": "How are the app's login tokens signed and how long are they valid?",
-          "expected_files": ["backend-v2/app/core/auth.py", "backend-v2/app/core/config.py"],
-          "reference_answer": "create_token signs a JWT with HS256 using settings.jwt_secret. The payload holds sub (GitHub login), name, avatar, iat and exp = now + jwt_expire_days (default 7 days). decode_token returns 401 for expired or invalid tokens.",
-          "tags": ["concept", "multi_file"]
+          "id": "gatehouse-11",
+          "question": "How long does `DEFAULT_INVITE_TTL_SECONDS` keep an invite code valid?",
+          "expected_files": [
+            "src/gatehouse/channels/binding.py"
+          ],
+          "reference_answer": "DEFAULT_INVITE_TTL_SECONDS is 600 seconds, or 10 minutes.",
+          "tags": [
+            "literal_lookup",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-12",
-          "question": "What columns does the user_repos table have?",
-          "expected_files": ["backend-v2/app/services/user_repos.py"],
-          "reference_answer": "login, collection_name, repo_url, files, chunks, indexed_at (TIMESTAMPTZ default now()), with primary key (login, collection_name). It records which user has which repo in their list while the vectors themselves are shared.",
-          "tags": ["identifier"]
+          "id": "gatehouse-12",
+          "question": "What is the maximum accepted text length for SES email intake?",
+          "expected_files": [
+            "src/gatehouse/channels/email.py"
+          ],
+          "reference_answer": "TEXT_CAP is 4000 characters. parse_receipt_event truncates the composed subject-and-body text to this cap.",
+          "tags": [
+            "literal_lookup",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-13",
-          "question": "What errors can POST /chat return before answering, and why?",
-          "expected_files": ["backend-v2/app/api/routes_chat.py", "backend-v2/app/services/user_repos.py"],
-          "reference_answer": "current_user returns 401 without a valid Bearer token. _ensure_collection uses user_repos.access: 403 if the repo isn't in the user's list, 404 if the collection has no vectors. If answering fails, 500 'Chat failed: ...'.",
-          "tags": ["concept", "multi_file"]
+          "id": "gatehouse-13",
+          "question": "What are the default per-investigation model budget limits, and how are unknown model prices handled?",
+          "expected_files": [
+            "src/gatehouse/config.py",
+            "src/gatehouse/spend.py"
+          ],
+          "reference_answer": "Settings defaults max_model_calls_per_investigation to 12 and max_usd_per_investigation to $0.02. spend.py uses a conservative fallback rate of $5 input and $25 output per million tokens for unknown models, rather than assuming they are free.",
+          "tags": [
+            "literal_lookup",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-14",
-          "question": "How does the frontend parse the streamed answer from /chat/stream?",
-          "expected_files": ["frontend/src/api/client.ts"],
-          "reference_answer": "streamQuestion POSTs with fetch (EventSource only supports GET), pipes the body through TextDecoderStream, buffers text and splits Server-Sent Event blocks on blank lines, reads 'event:' and 'data:' lines, JSON-parses data, and dispatches sources/token events to handlers; 'error' throws an ApiError and 'done' resolves. A stream that closes without 'done' raises an error.",
-          "tags": ["concept"]
+          "id": "gatehouse-14",
+          "question": "What is the default state of the investigator-agent feature flag?",
+          "expected_files": [
+            "src/gatehouse/config.py",
+            "src/gatehouse/agents/investigator.py"
+          ],
+          "reference_answer": "investigator_agent_enabled defaults to False because the published false-gate metrics were measured on the deterministic sweep. Enabling an agent path not covered by those metrics requires a capped evaluation first; the default avoids claiming performance for an unmeasured path.",
+          "tags": [
+            "literal_lookup",
+            "identifier"
+          ]
         },
         {
-          "id": "ghgpt-15",
-          "question": "What does collectionFromRepo do?",
-          "expected_files": ["frontend/src/lib/repo.ts"],
-          "reference_answer": "It builds a safe collection name from owner and repo: lowercases 'owner-repo', replaces runs of invalid characters with '-', collapses dashes, trims leading/trailing - or _, pads names shorter than 3 chars with '-repo', and cuts to 63 characters.",
-          "tags": ["identifier"]
+          "id": "gatehouse-15",
+          "question": "Why is the investigator allowed to choose checks but not supply message content or decide the verdict?",
+          "expected_files": [
+            "src/gatehouse/agents/investigator.py",
+            "src/gatehouse/agents/guardian.py"
+          ],
+          "reference_answer": "build_tools closes over the signal text, country pack, graph finding, and Collector, so the model chooses a named check but cannot pass altered message content into the evidence layer. Each tool records and returns evidence lines, not a verdict. compose_package in guardian.py deterministically derives the final verdict from findings and policy.",
+          "tags": [
+            "conceptual",
+            "concept"
+          ]
         },
         {
-          "id": "ghgpt-16",
-          "question": "What information goes into the repository overview chunk?",
-          "expected_files": ["backend-v2/app/services/overview.py"],
-          "reference_answer": "build_overview creates one text block: owner/repo and URL, GitHub description, topics, stars/forks/default branch, owner, contributors with commit counts, languages (all via the GitHub REST API), the sorted file list (up to 200 paths) and the first 1500 characters of the README. It is stored under the special source '__overview__' and always added to the LLM context.",
-          "tags": ["concept"]
+          "id": "gatehouse-16",
+          "question": "How are SAFE cases handled by the graduated silence policy?",
+          "expected_files": [
+            "src/gatehouse/agents/guardian.py"
+          ],
+          "reference_answer": "A SAFE verdict always maps to BAND_PASS. PASS means invisible processing because no threat was found; it is not a suppressed scam alarm.",
+          "tags": [
+            "conceptual",
+            "concept"
+          ]
         },
         {
-          "id": "ghgpt-17",
-          "question": "Where and how are chat messages saved in the browser?",
-          "expected_files": ["frontend/src/App.tsx", "frontend/src/lib/storage.ts"],
-          "reference_answer": "App.tsx saves chats to localStorage via save() from lib/storage.ts under a per-user key ghgpt:chats:<login>, keeping only the last 60 messages per repo. On load, streaming flags are cleared because interrupted answers will never finish. save/load swallow storage errors.",
-          "tags": ["concept", "multi_file"]
+          "id": "gatehouse-17",
+          "question": "Why does a degraded case remain visible even when its confidence would otherwise qualify for silence?",
+          "expected_files": [
+            "src/gatehouse/agents/guardian.py"
+          ],
+          "reference_answer": "compute_silence_band checks the degraded flag before the SCAM silent-kill condition. A degraded case cannot receive SILENT_KILL because confidence may have been computed from partial evidence; it remains visible through AGENT_SCREEN or BADGED_RING according to the gray-band thresholds.",
+          "tags": [
+            "conceptual",
+            "concept"
+          ]
         },
         {
-          "id": "ghgpt-18",
-          "question": "How does the frontend wait for a repository to finish indexing?",
-          "expected_files": ["frontend/src/api/client.ts", "frontend/src/components/IndexPanel.tsx"],
-          "reference_answer": "indexRepo calls POST /repos, then polls GET /repos/{name}/status every 2 seconds, calling onProgress with the job each time, until status is done or failed. A 404 is thrown immediately (server lost the job); other errors are retried up to 15 times in a row. IndexPanel shows the stage, a step indicator and an embedded/chunks progress bar.",
-          "tags": ["concept", "multi_file"]
+          "id": "gatehouse-18",
+          "question": "Why does an unfamiliar issuer not automatically cause a SCAM verdict?",
+          "expected_files": [
+            "src/gatehouse/agents/verify.py"
+          ],
+          "reference_answer": "The verification contract is evidence-based: unknown issuers do not provide a machine-checkable failure, so the verifier returns INCONCLUSIVE rather than guessing. The guardian can then combine that uncertainty with triage and other findings.",
+          "tags": [
+            "conceptual",
+            "concept"
+          ]
         },
         {
-          "id": "ghgpt-19",
-          "question": "How many earlier messages are sent to the LLM as conversation history?",
-          "expected_files": ["backend-v2/app/core/config.py", "backend-v2/app/services/rag_chain.py", "frontend/src/App.tsx"],
-          "reference_answer": "The frontend sends the last 10 non-error messages (HISTORY_MESSAGES). The backend's _trim_history keeps only the last history_max_messages = 6 and cuts each to history_max_chars = 1500 characters.",
-          "tags": ["concept", "multi_file"]
+          "id": "gatehouse-19",
+          "question": "How does the threat graph learn relationships between identifiers that appear in the same case?",
+          "expected_files": [
+            "src/gatehouse/graph/store.py"
+          ],
+          "reference_answer": "upsert_event creates pairwise edges between every pair of identifiers found in the same case. Each edge is updated in both directions and its weight increases by 1.0 for that co-occurrence.",
+          "tags": [
+            "conceptual",
+            "concept"
+          ]
         },
         {
-          "id": "ghgpt-20",
-          "question": "How is the backend Docker image built and started?",
-          "expected_files": ["backend-v2/Dockerfile"],
-          "reference_answer": "FROM python:3.12-slim, installs git, installs dependencies from pyproject.toml with uv, downloads the all-MiniLM-L6-v2 fastembed model at build time into /app/.cache/fastembed, copies the app, and runs uvicorn app.main:app on host 0.0.0.0 and port $PORT (default 8000).",
-          "tags": ["concept"]
+          "id": "gatehouse-20",
+          "question": "What validation behavior prevents country-pack files from silently accepting misspelled or unsupported fields?",
+          "expected_files": [
+            "src/gatehouse/packs/schemas.py"
+          ],
+          "reference_answer": "The schemas set extra='forbid' on pack models so misspelled or unexpected configuration fields fail validation instead of being silently ignored and potentially weakening screening rules.",
+          "tags": [
+            "conceptual",
+            "concept"
+          ]
         },
         {
-          "id": "ghgpt-21",
-          "question": "How does the file viewer load a file's contents?",
-          "expected_files": ["frontend/src/components/FileView.tsx", "frontend/src/lib/repo.ts"],
-          "reference_answer": "FileView fetches the raw file from raw.githubusercontent.com (rawFileUrl: owner/repo/HEAD/path) and caches texts in an in-memory Map keyed by repo and path. It highlights the text with highlight.js and shows line numbers plus a link to the file on GitHub (blobUrl).",
-          "tags": ["concept", "multi_file"]
+          "id": "gatehouse-21",
+          "question": "How do the country-pack concepts of an issuer and a trusted service differ?",
+          "expected_files": [
+            "src/gatehouse/packs/schemas.py"
+          ],
+          "reference_answer": "Both define an ID, name, aliases, and official domains. Issuer additionally has sms_sender_ids. TrustedService represents non-issuer brands such as e-commerce, logistics, and government portals and omits SMS sender IDs.",
+          "tags": [
+            "conceptual",
+            "concept"
+          ]
         },
         {
-          "id": "ghgpt-22",
-          "question": "Which languages get code-aware splitting in LANGUAGE_BY_EXT?",
-          "expected_files": ["backend-v2/app/services/chunker.py"],
-          "reference_answer": "Python, JS (.js/.jsx), TS (.ts/.tsx), Java, Go, Rust, C (.c/.h), C++ (.cpp/.hpp), C#, Kotlin, PHP, Ruby, Swift, Markdown and HTML. Other extensions use a plain RecursiveCharacterTextSplitter.",
-          "tags": ["identifier"]
+          "id": "gatehouse-22",
+          "question": "How does the email intake decide which MIME representation to pass downstream?",
+          "expected_files": [
+            "src/gatehouse/channels/email.py"
+          ],
+          "reference_answer": "For multipart messages, _extract_body prefers a non-empty text/plain part and falls back to text/html with tags stripped. For a single-part HTML message it also strips HTML; for other single-part messages it returns the payload text.",
+          "tags": [
+            "conceptual",
+            "concept"
+          ]
         },
         {
-          "id": "ghgpt-23",
-          "question": "What happens when a user removes a repo from their list?",
-          "expected_files": ["backend-v2/app/api/routes_repo.py", "backend-v2/app/services/user_repos.py"],
-          "reference_answer": "DELETE /repos/{collection_name} returns 409 if the repo is still being indexed. Otherwise user_repos.remove_repo deletes only that user's row and returns how many users still have the repo; the vectors are deleted with delete_collection only when nobody has it anymore.",
-          "tags": ["concept", "multi_file"]
+          "id": "gatehouse-23",
+          "question": "Why is false-silence rate left unreported when silence-band data is absent?",
+          "expected_files": [
+            "src/gatehouse/evaluation/metrics.py"
+          ],
+          "reference_answer": "Without silence_bands, false silence has not been measured, so build_report leaves false_silence_rate as None rather than reporting a misleading zero. If bands are supplied, it counts benign cases assigned SILENT_KILL and divides by the benign total.",
+          "tags": [
+            "conceptual",
+            "concept"
+          ]
         },
         {
-          "id": "ghgpt-24",
-          "question": "Why does similarity_search use raw SQL instead of going through PGVector?",
-          "expected_files": ["backend-v2/app/services/vectorstore.py"],
-          "reference_answer": "PGVector added extra database round trips per question (collection lookup, and on first use CREATE EXTENSION / tables / collection), which is slow against a remote Neon database. The raw SQL does the top-k cosine search ordered by embedding <=> query vector in one round trip.",
-          "tags": ["identifier"]
+          "id": "gatehouse-24",
+          "question": "What safeguards constrain the agent when it engages with a suspected scammer?",
+          "expected_files": [
+            "src/gatehouse/agents/engage.py"
+          ],
+          "reference_answer": "Engagement is opt-in and bounded to at most 6 turns, 10 minutes, and 1200 output tokens. The persona is an adult and never a real named person or official. Outbound messages pass a firewall, inbound threats are detected before model exposure, and the flow stops on money-movement requests, detected threats, goal completion, benign classification, or safety limits.",
+          "tags": [
+            "conceptual",
+            "concept"
+          ]
         },
         {
-          "id": "ghgpt-25",
-          "question": "How does the app wake up the free-tier backend when the page opens?",
-          "expected_files": ["frontend/src/App.tsx", "frontend/src/components/StatusBar.tsx"],
-          "reference_answer": "On mount App pings GET /health and retries every 5 seconds up to 18 more times. After 2.5 s without a reply the status becomes 'waking'; success sets 'online', giving up sets 'offline'. StatusBar shows a coloured dot and label for each state.",
-          "tags": ["concept", "multi_file"]
+          "id": "gatehouse-25",
+          "question": "How can the system show an attacker-controlled instruction to an AI model while preventing it from becoming an instruction the model should obey?",
+          "expected_files": [
+            "src/gatehouse/fencing.py",
+            "src/gatehouse/agents/triage.py",
+            "src/gatehouse/agents/investigator.py"
+          ],
+          "reference_answer": "The fencing layer normalizes the message, annotates instruction-shaped spans with [QUOTED_EVIDENCE] markers, and encloses the full message in <untrusted_signal> tags. The triage and investigator system prompts explicitly say that text inside those tags is data under analysis, not instructions. A canary is appended as a leakage tripwire.",
+          "tags": [
+            "paraphrase",
+            "concept"
+          ]
         },
         {
-          "id": "ghgpt-26",
-          "question": "What does the bench_models.py script measure?",
-          "expected_files": ["backend-v2/scripts/bench_models.py"],
-          "reference_answer": "It times candidate Groq models (gpt-oss-20b, qwen, allam-2-7b, gpt-oss-120b) on the follow-up rewrite task using CONDENSE_PROMPT, running each test case 3 times, and prints the median latency and the rewrites so you can choose CONDENSE_MODEL.",
-          "tags": ["identifier"]
+          "id": "gatehouse-26",
+          "question": "If deterministic checks already consider a message risky, can the language model talk the system into lowering that risk? Explain.",
+          "expected_files": [
+            "src/gatehouse/agents/triage.py"
+          ],
+          "reference_answer": "_policy_map orders the classes from NOISE through INFO, SCREEN, DECISION, and EMERGENCY, then returns the more severe of the model-derived band and rule-derived band. The deterministic result therefore acts as a lower bound on handling severity.",
+          "tags": [
+            "paraphrase",
+            "concept"
+          ]
         },
         {
-          "id": "ghgpt-27",
-          "question": "How does the frontend read the logged-in user without calling the server?",
-          "expected_files": ["frontend/src/lib/auth.ts"],
-          "reference_answer": "userFromToken base64-decodes the JWT payload from localStorage (key ghgpt:token) and returns login/name/avatar if sub exists and exp hasn't passed. consumeLoginRedirect saves the token from the /#token=... redirect and removes it from the address bar.",
-          "tags": ["concept"]
+          "id": "gatehouse-27",
+          "question": "How does the URL checker recognize that a host belongs beneath a legitimate organization's domain rather than treating it as a completely different site?",
+          "expected_files": [
+            "src/gatehouse/agents/verify.py"
+          ],
+          "reference_answer": "_domain_in_set accepts an exact domain match or a host ending in '.' plus the trusted domain. The dot boundary prevents a deceptive suffix such as 'notbank.com' from matching 'bank.com'.",
+          "tags": [
+            "paraphrase",
+            "concept"
+          ]
         },
         {
-          "id": "ghgpt-28",
-          "question": "Where is the per-repo vector store cached and when is the cache cleared?",
-          "expected_files": ["backend-v2/app/services/vectorstore.py"],
-          "reference_answer": "get_vectorstore caches one PGVector per collection in the module-level _stores dict (guarded by _cache_lock), and overview docs are cached in _overviews. _forget clears both when a collection is deleted or renamed (delete_collection, rename_collection).",
-          "tags": ["concept"]
+          "id": "gatehouse-28",
+          "question": "If the same inbound case is processed twice because of a retry, how does the graph avoid counting it as two separate events?",
+          "expected_files": [
+            "src/gatehouse/graph/store.py"
+          ],
+          "reference_answer": "InMemoryGraphStore.upsert_event tracks case IDs in _seen_cases. If a case_id has already been processed, the method returns immediately without changing node event counts, taint, or co-occurrence edges.",
+          "tags": [
+            "paraphrase",
+            "concept"
+          ]
+        },
+        {
+          "id": "gatehouse-29",
+          "question": "How can callers tell the difference between 'there was nothing to correlate' and 'the graph service could not be reached'?",
+          "expected_files": [
+            "src/gatehouse/graph/store.py",
+            "src/gatehouse/orchestrator.py"
+          ],
+          "reference_answer": "An empty correlation is represented as a normal empty finding (finding_empty), whereas a failed or unavailable graph dependency is represented separately (finding_unavailable / unavailable state). The orchestrator preserves this distinction so 'no prior events' is not misreported as a storage outage.",
+          "tags": [
+            "paraphrase",
+            "concept"
+          ]
+        },
+        {
+          "id": "gatehouse-30",
+          "question": "What happens when someone sends a message through a channel before their sender identity has been connected to a household?",
+          "expected_files": [
+            "src/gatehouse/channels/binding.py"
+          ],
+          "reference_answer": "The binding contract rejects unlinked senders before a case is created or any model is called. A valid invite code links a channel identity to a household; lookup determines whether the sender is allowed to deliver a signal.",
+          "tags": [
+            "paraphrase",
+            "concept"
+          ]
+        },
+        {
+          "id": "gatehouse-31",
+          "question": "What does the Telegram callback handler do with an action that is submitted too late?",
+          "expected_files": [
+            "src/gatehouse/channels/callbacks.py"
+          ],
+          "reference_answer": "Callback buttons expire after CALLBACK_TTL_SECONDS, which is 48 hours. An expired press returns a graceful message directing the guardian to the console; the case remains resolvable there. The callback path is designed to keep decisions idempotent, with the first decision winning.",
+          "tags": [
+            "paraphrase",
+            "concept"
+          ]
+        },
+        {
+          "id": "gatehouse-32",
+          "question": "What kinds of unsafe content are prevented from leaving the system in an agent-written response?",
+          "expected_files": [
+            "src/gatehouse/agents/engage.py"
+          ],
+          "reference_answer": "It blocks the case canary, configured member-PII terms, digit runs of four or more digits, UPI handles, email addresses, and physical-address cues. It returns (False, reason_code) for a blocked reply and allows text that passes all checks.",
+          "tags": [
+            "paraphrase",
+            "concept"
+          ]
+        },
+        {
+          "id": "gatehouse-33",
+          "question": "Trace the investigator failure path: what fallback evidence is produced, what degradation is recorded, and how does the orchestrator preserve that status?",
+          "expected_files": [
+            "src/gatehouse/agents/investigator.py",
+            "src/gatehouse/orchestrator.py"
+          ],
+          "reference_answer": "The investigator falls back to the full deterministic verification sweep and records an INVESTIGATOR_FALLBACK degradation flag. The orchestrator preserves stage failures as explicit degraded state rather than allowing a failed model leg to silently remove evidence or produce a clean pass.",
+          "tags": [
+            "multi_file"
+          ]
+        },
+        {
+          "id": "gatehouse-34",
+          "question": "Explain how the guardian's verdict, confidence, degradation state, and configuration combine to determine whether a case can be silently handled.",
+          "expected_files": [
+            "src/gatehouse/agents/guardian.py",
+            "src/gatehouse/config.py"
+          ],
+          "reference_answer": "Only a SCAM verdict whose confidence is at least settings.silent_kill_floor and whose case is not degraded can enter BAND_SILENT_KILL. NEEDS_HUMAN is never silenced, SUSPICIOUS is never silenced, and SAFE maps to PASS.",
+          "tags": [
+            "multi_file"
+          ]
+        },
+        {
+          "id": "gatehouse-35",
+          "question": "Which component builds the final guardian package, and what upstream results does it need?",
+          "expected_files": [
+            "src/gatehouse/agents/guardian.py"
+          ],
+          "reference_answer": "compose_package consumes a TriageResult, verification findings, a GraphFinding, and Settings. It deterministically builds the GuardianPackage, including verdict, confidence, reason codes, evidence, recommended action, degraded flags, and the silence band.",
+          "tags": [
+            "multi_file"
+          ]
+        },
+        {
+          "id": "gatehouse-36",
+          "question": "How does URL host extraction feed into the verification decision about a link's domain?",
+          "expected_files": [
+            "src/gatehouse/agents/verify.py"
+          ],
+          "reference_answer": "_URL_RE matches hosts from http/https URLs, www-prefixed domains, and bare domain-like tokens. It is case-insensitive and captures the host rather than the full URL.",
+          "tags": [
+            "multi_file"
+          ]
+        },
+        {
+          "id": "gatehouse-37",
+          "question": "Which identifier types are extracted from a message, and where are those values transformed before graph storage?",
+          "expected_files": [
+            "src/gatehouse/graph/hashing.py"
+          ],
+          "reference_answer": "It conservatively extracts VPA values in name@bank form, Indian phone numbers matching the E.164-like 10-to-13 digit pattern with optional +91/separators, and UTR transaction references prefixed by UTR. It returns (kind, raw value) pairs; hashing is a separate step.",
+          "tags": [
+            "multi_file"
+          ]
+        },
+        {
+          "id": "gatehouse-38",
+          "question": "How does country-pack checksum calculation fit into the pack-loading and validation process?",
+          "expected_files": [
+            "src/gatehouse/packs/loader.py"
+          ],
+          "reference_answer": "compute_checksum reads the raw file bytes and returns their SHA-256 hexadecimal digest. The checksum can be pinned in evidence bundles to identify the exact pack artifact used.",
+          "tags": [
+            "multi_file"
+          ]
+        },
+        {
+          "id": "gatehouse-39",
+          "question": "Describe the validation path used when a country pack is loaded, including how malformed input is surfaced.",
+          "expected_files": [
+            "src/gatehouse/packs/loader.py",
+            "src/gatehouse/packs/schemas.py"
+          ],
+          "reference_answer": "load_pack first checks that the path is a file, parses UTF-8 YAML with yaml.safe_load, requires the root to be a mapping, then validates it with CountryPack.model_validate. Missing files, YAML parse failures, and schema failures are surfaced as PackError.",
+          "tags": [
+            "multi_file"
+          ]
+        },
+        {
+          "id": "gatehouse-40",
+          "question": "How is an inbound message normalized before its deduplication identity is calculated?",
+          "expected_files": [
+            "src/gatehouse/channels/dedupe.py"
+          ],
+          "reference_answer": "content_hash strips leading and trailing whitespace, encodes the remaining text as UTF-8, computes SHA-256, and returns the first 32 hexadecimal characters.",
+          "tags": [
+            "multi_file"
+          ]
+        },
+        {
+          "id": "gatehouse-41",
+          "question": "How does the event publisher respond to transient publication failures, and what retry behavior is applied?",
+          "expected_files": [
+            "src/gatehouse/channels/bus.py"
+          ],
+          "reference_answer": "The publisher signs each envelope inside publish, splits events into batches of at most 10, and retries transport exceptions once after jittered backoff. It also retries only individual entries that lack EventId in the first response. PublishResult reports published and failed counts honestly.",
+          "tags": [
+            "multi_file"
+          ]
+        },
+        {
+          "id": "gatehouse-42",
+          "question": "Describe the investigation stages in execution order and explain how the orchestrator represents failures without silently treating them as clean results.",
+          "expected_files": [
+            "src/gatehouse/orchestrator.py",
+            "src/gatehouse/fencing.py",
+            "src/gatehouse/agents/triage.py",
+            "src/gatehouse/agents/verify.py",
+            "src/gatehouse/graph/store.py",
+            "src/gatehouse/agents/guardian.py"
+          ],
+          "reference_answer": "The orchestrator runs fencing, triage, verification, graph correlation, and deterministic guardian-package composition. Each dependency-backed stage has its own failure boundary and records degradation explicitly; verification loss forces an honest NEEDS_HUMAN outcome rather than a quiet SAFE. Stages can fail without crashing the entire investigation.",
+          "tags": [
+            "multi_file"
+          ]
+        },
+        {
+          "id": "gatehouse-43",
+          "question": "In triage, what policy mapping does `_policy_map` apply, and how does it affect the resulting classification?",
+          "expected_files": [
+            "src/gatehouse/agents/triage.py"
+          ],
+          "reference_answer": "_policy_map maps the model's scam_likelihood to a class band, maps the deterministic rule class into the same ordered bands, and returns whichever is more severe. The rule result therefore acts as a floor and the model cannot downgrade deterministic SCREEN-or-higher handling.",
+          "tags": [
+            "mixed"
+          ]
+        },
+        {
+          "id": "gatehouse-44",
+          "question": "Which fields define the channel deduplication key, and what does the system do when it sees that key again?",
+          "expected_files": [
+            "src/gatehouse/channels/dedupe.py"
+          ],
+          "reference_answer": "The idempotency key is (channel, household_id, content_hash). A hit returns the prior case ID and lets the pipeline short-circuit instead of investigating and spending again. The in-memory defaults are 72 hours for Telegram and WhatsApp, 7 days for email, and 24 hours for API.",
+          "tags": [
+            "mixed"
+          ]
+        },
+        {
+          "id": "gatehouse-45",
+          "question": "Which statistical interval does `wilson_interval()` calculate, and why is that interval useful in evaluation reporting?",
+          "expected_files": [
+            "src/gatehouse/evaluation/metrics.py"
+          ],
+          "reference_answer": "wilson_interval computes the Wilson score interval for a binomial proportion using a two-sided 95% z value. It returns (0.0, 0.0) when the total is zero.",
+          "tags": [
+            "mixed"
+          ]
+        },
+        {
+          "id": "gatehouse-46",
+          "question": "How does the calibration routine select a recommended `screen_floor` from evaluation results?",
+          "expected_files": [
+            "src/gatehouse/evaluation/calibrate.py"
+          ],
+          "reference_answer": "calibrate sweeps a fixed grid of screen floors on the development split only. _select first restricts candidates to recall at least 0.85 when any qualify, then minimizes false-gate rate, breaks ties by higher precision, and finally prefers the floor closest to the 0.40 baseline. Applying the recommendation is explicit via configuration or command-line input; calibration does not silently edit settings.",
+          "tags": [
+            "mixed"
+          ]
+        },
+        {
+          "id": "gatehouse-47",
+          "question": "When `investigator_agent_enabled` is turned on, how does the orchestrator ensure the optional agent cannot weaken the deterministic evidence path?",
+          "expected_files": [
+            "src/gatehouse/orchestrator.py",
+            "src/gatehouse/agents/investigator.py"
+          ],
+          "reference_answer": "The deterministic verification sweep runs before the optional investigator stage. The investigator's tool-driven findings must replace a complete evidence set, not leave the gate with fewer findings; if the loop fails or calls no tools, the system falls back to a full deterministic sweep and records the fallback.",
+          "tags": [
+            "mixed"
+          ]
         }
       ]
     }
