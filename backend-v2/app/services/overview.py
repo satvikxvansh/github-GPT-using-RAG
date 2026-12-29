@@ -8,7 +8,7 @@ from app.core.logging import get_logger
 
 # Special "file" name for the repo overview chunk (defined in vectorstore, re-exported here).
 # It is always added to the LLM context, but never shown as a source chip.
-from app.services.vectorstore import OVERVIEW_SOURCE
+from app.services.vectorstore import OVERVIEW_SOURCE  # noqa: F401
 
 logger = get_logger(__name__)
 

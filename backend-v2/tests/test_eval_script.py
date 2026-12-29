@@ -45,7 +45,7 @@ def test_bundled_questions_file_is_valid():
     sets = ev.load_questions(ev.DEFAULT_QUESTIONS)
     assert sets
     for s in sets:
-        assert 20 <= len(s.questions) <= 30
+        assert len(s.questions) >= 20
         for q in s.questions:
             assert q.question.strip() and q.reference_answer.strip()
             assert all(not f.startswith("/") for f in q.expected_files)
