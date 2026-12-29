@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ["backend-v2/**", ".github/workflows/backend-ci.yml"]
   pull_request:
-    paths: ["backend-v2/**", ".github/workflows/backend-ci.yml"]
+    
 
 permissions:
   contents: read
